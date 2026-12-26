@@ -1,130 +1,165 @@
-// Dynamic characters and props: the relay-tuner, hover-cart, villagers and sky life.
+// Low-poly character, hover-cart, wildlife, and atmospheric mesh builders.
 import { MeshBuilder } from './gl-renderer.js';
 
-// The player: teal cloak, cream scarf, brass backpack with a glowing relay crystal.
-// Local origin at the feet, facing +Z. walkPhase swings the legs and arms.
+const VILLAGER_PALETTES = [
+  ['#c45b42', '#d9a441', '#f5e8cc', '#4a3d35'],
+  ['#3b7a57', '#6e4e35', '#e9c46a', '#34473d'],
+  ['#3f5e8a', '#2c3d55', '#cde5f2', '#2f3845'],
+  ['#7d4e78', '#542f4b', '#f2c6d4', '#3e3342'],
+  ['#d48c38', '#8a4a2b', '#fbf0d9', '#4d3c2e'],
+  ['#427e88', '#36444b', '#c1e6d9', '#2e3c40'],
+  ['#6b7f3e', '#784c2a', '#efe3c8', '#3f4530'],
+];
+
+function addWheel(b, wx, wy, wz, radius, spin) {
+  const segs = 10, hw = 0.08, inner = radius * 0.92;
+  for (let i = 0; i < segs; i++) {
+    const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+    const y0 = wy + Math.cos(a0) * radius, z0 = wz + Math.sin(a0) * radius;
+    const y1 = wy + Math.cos(a1) * radius, z1 = wz + Math.sin(a1) * radius;
+    b.quad([wx - hw, y0, z0], [wx + hw, y0, z0], [wx + hw, y1, z1], [wx - hw, y1, z1], '#4b3626');
+  }
+  b.sphere(wx, wy, wz, 0.11, '#d9a441', 6);
+  for (let k = 0; k < 4; k++) {
+    const a = spin + (k * Math.PI) / 2;
+    const dy = Math.cos(a) * inner, dz = Math.sin(a) * inner;
+    const py = -Math.sin(a) * 0.03, pz = Math.cos(a) * 0.03;
+    b.quad([wx, wy - py, wz - pz], [wx, wy + py, wz + pz],
+      [wx, wy + dy + py, wz + dz + pz], [wx, wy + dy - py, wz + dz - pz], '#cfa042');
+  }
+}
+
 export function buildPlayer(walkPhase = 0, moving = false) {
   const b = new MeshBuilder();
-  const swing = moving ? Math.sin(walkPhase) * 0.55 : 0;
-  const bob = moving ? Math.abs(Math.sin(walkPhase)) * 0.12 : 0;
-  b.disc(0, 0.04, 0, 0.85, '#1d3a28', 0.3);
-  for (const side of [-1, 1]) {
-    const legSwing = side * swing;
-    b.box(side * 0.24, 0.15 + Math.max(0, legSwing) * 0.35, legSwing * 0.55, 0.34, 0.95, 0.4, '#5a4632');
-    b.box(side * 0.24, 0.02 + Math.max(0, legSwing) * 0.35, legSwing * 0.55 + 0.12, 0.38, 0.22, 0.62, '#3d2e20');
+  const swing = moving ? Math.sin(walkPhase) : 0;
+  const lift = moving ? Math.abs(Math.cos(walkPhase)) * 0.04 : 0;
+
+  b.disc(0, 0.03, 0, 0.45, '#1b2e28', 0.25);
+  for (const [sx, dir] of [[-0.13, 1], [0.13, -1]]) {
+    const lz = swing * 0.2 * dir;
+    b.box(sx, 0, lz, 0.16, 0.14, 0.24, '#4b3322');
+    b.box(sx, 0.13, lz * 0.7, 0.14, 0.44, 0.16, '#364958');
   }
-  b.cone(0, 0.75 + bob, -0.08, 0.78, 1.75, '#1f7a7d', 9);            // cloak
-  b.cylinder(0, 1.55 + bob, 0, 0.46, 0.58, 0.85, '#2a9d8f', 9);      // torso
-  b.box(0, 1.95 + bob, 0.42, 0.62, 0.22, 0.18, '#f4c95d');           // belt buckle plate
-  for (const side of [-1, 1]) {
-    const armSwing = -side * swing;
-    b.box(side * 0.68, 1.45 + bob, armSwing * 0.5, 0.3, 1.05, 0.34, '#1f7a7d');
-    b.sphere(side * 0.68, 1.38 + bob, armSwing * 0.5, 0.21, '#f2c49b', 6);
+  // Teal coat, belt, satchel, and cream scarf.
+  b.cylinder(0, 0.52 + lift, 0, 0.23, 0.3, 0.68, '#288588', 8);
+  b.cylinder(0, 0.76 + lift, 0, 0.27, 0.28, 0.07, '#5a3d28', 8);
+  b.box(0, 0.76 + lift, -0.26, 0.1, 0.08, 0.05, '#e0b34c');
+  b.box(0.28, 0.62 + lift, 0.04, 0.12, 0.24, 0.22, '#a36838');
+  b.box(0.32, 0.72 + lift, 0.04, 0.05, 0.06, 0.07, '#e0b34c');
+  b.cylinder(0, 1.16 + lift, 0, 0.21, 0.24, 0.11, '#f7ecd4', 8);
+  b.box(0.05, 0.94 + lift, 0.23, 0.13, 0.28, 0.06, '#f0e2c2', swing * 0.15);
+
+  for (const [sx, dir] of [[-0.3, -1], [0.3, 1]]) {
+    const az = swing * 0.22 * dir;
+    b.box(sx, 0.74 + lift, az, 0.13, 0.42, 0.14, '#217174');
+    b.sphere(sx, 0.71 + lift, az, 0.07, '#f0c49e', 6);
   }
-  b.box(0, 1.7 + bob, -0.62, 0.85, 1.15, 0.5, '#a87c50');            // backpack
-  b.box(0, 2.32 + bob, -0.62, 0.7, 0.28, 0.44, '#8a5f38');
-  b.cone(0, 2.55 + bob, -0.62, 0.3, 0.75, '#7fe3f0', 6);             // relay crystal
-  b.sphere(0, 2.95 + bob, 0, 0.52, '#f2c49b', 9);                    // head
-  b.sphere(0, 3.18 + bob, -0.1, 0.55, '#6b4a2f', 9, 0.82);           // hair
-  b.box(0, 3.02 + bob, 0.42, 0.78, 0.3, 0.28, '#6b4a2f');            // fringe
-  for (const side of [-1, 1]) b.sphere(side * 0.2, 2.98 + bob, 0.48, 0.075, '#263238', 5);
-  b.cylinder(0, 2.42 + bob, 0, 0.52, 0.58, 0.34, '#fdf3e0', 9);      // scarf ring
-  b.box(0.34, 1.95 + bob, -0.55, 0.34, 0.95, 0.14, '#fdf3e0');       // scarf tail
+  // Skin-tone head facing -Z and wide-brim hat (~1.76 tall).
+  const headY = 1.41 + lift;
+  b.sphere(0, headY, 0, 0.2, '#f0c49e', 8);
+  b.sphere(-0.07, headY + 0.02, -0.18, 0.03, '#232020', 5);
+  b.sphere(0.07, headY + 0.02, -0.18, 0.03, '#232020', 5);
+  b.cylinder(0, 1.54 + lift, 0, 0.44, 0.45, 0.05, '#3b575e', 10);
+  b.cylinder(0, 1.59 + lift, 0, 0.21, 0.25, 0.05, '#e0b34c', 8);
+  b.cone(0, 1.63 + lift, 0, 0.22, 0.16, '#3b575e', 8);
   return b;
 }
 
-// Brass-and-teal hover-cart with a canvas canopy and lantern. Facing +Z.
 export function buildCart(wheelSpin = 0) {
   const b = new MeshBuilder();
-  b.disc(0, 0.05, 0, 2.5, '#1d3a28', 0.26, 16);
-  b.box(0, 0.85, 0, 2.5, 0.85, 4.3, '#1f7a7d');
-  b.box(0, 1.62, 0.2, 2.7, 0.32, 4.5, '#d9a441');
-  b.box(0, 1.05, 2.05, 2.2, 1.15, 0.7, '#2a9d8f');                   // nose
-  b.sphere(0, 1.75, 2.5, 0.42, '#ffe9a8', 8);                        // headlamp
-  b.box(0, 1.9, -0.55, 1.9, 0.5, 1.5, '#7a4a3a');                    // bench seat
-  b.box(0, 2.35, -1.25, 1.9, 1.0, 0.32, '#8a5a44');
-  for (const [px, pz] of [[-1.15, 1.15], [1.15, 1.15], [-1.15, -1.75], [1.15, -1.75]])
-    b.cylinder(px, 1.8, pz, 0.11, 0.11, 2.2, '#6b4a2f', 5);
-  b.gableRoof(0, 3.95, -0.3, 3.3, 1.05, 4.1, '#e06d53');
-  b.box(0, 3.88, -0.3, 3.0, 0.18, 3.8, '#fdf3e0');
-  for (const side of [-1, 1]) for (const pz of [1.45, -1.45]) {
-    const wy = 0.78;
-    b.cylinder(side * 1.32, wy - 0.78, pz, 0.78, 0.78, 0.34, '#37505e', 10);
-    // hub + spokes suggested with a bright cap offset by spin
-    b.sphere(side * 1.52, wy + Math.sin(wheelSpin) * 0.4, pz + Math.cos(wheelSpin) * 0.4, 0.2, '#f4c95d', 6);
-    b.sphere(side * 1.52, wy, pz, 0.3, '#d9a441', 7);
+  b.disc(0, 0.03, 0, 1.5, '#1d2b24', 0.22);
+  // Timber hull (~2.6 long), brass rail, bench seat, and canopy.
+  b.box(0, 0.36, 0.05, 1.46, 0.46, 2.25, '#8c5a32');
+  b.box(0, 0.82, 0.05, 1.54, 0.1, 2.34, '#d19d3e');
+  b.box(0, 0.44, -1.16, 1.18, 0.36, 0.36, '#a56e40');
+  b.box(0, 0.32, 0, 1.32, 0.08, 2.55, '#593b23');
+  b.box(0, 0.84, 0.24, 1.24, 0.16, 0.56, '#6e4526');
+  b.box(0, 0.98, 0.48, 1.24, 0.42, 0.14, '#7d502d');
+  for (const px of [-0.66, 0.66]) {
+    for (const pz of [-0.88, 0.94]) b.cylinder(px, 0.88, pz, 0.045, 0.05, 1.65, '#cfa042', 6);
   }
-  b.cylinder(0.95, 2.0, -2.15, 0.1, 0.1, 1.7, '#6b4a2f', 5);
-  b.sphere(0.95, 3.85, -2.15, 0.34, '#ffdf9e', 7);
-  b.box(-0.8, 1.95, -1.95, 0.9, 0.75, 0.7, '#a87c50');               // cargo crate
-  b.cone(-0.8, 2.7, -1.95, 0.34, 0.8, '#7fe3f0', 6);
+  b.box(0, 2.52, 0.03, 1.62, 0.08, 2.15, '#c28f36');
+  b.gableRoof(0, 2.58, 0.03, 1.72, 0.42, 2.22, '#f5ead0');
+  // Front lantern at -Z, four spoked wheels, rear fins and propeller at +Z.
+  b.cylinder(0, 0.88, -1.32, 0.04, 0.04, 0.24, '#b8842c', 6);
+  b.sphere(0, 1.17, -1.32, 0.13, '#ffe794', 7);
+  b.cone(0, 1.28, -1.32, 0.17, 0.14, '#37505e', 6);
+  for (const wx of [-0.84, 0.84]) {
+    addWheel(b, wx, 0.4, -0.78, 0.39, wheelSpin);
+    addWheel(b, wx, 0.4, 0.78, 0.39, wheelSpin);
+  }
+  b.box(-0.56, 0.54, 1.32, 0.08, 0.34, 0.34, '#cfa042');
+  b.box(0.56, 0.54, 1.32, 0.08, 0.34, 0.34, '#cfa042');
+  b.sphere(0, 0.68, 1.28, 0.14, '#b8842c', 6);
+  for (let i = 0; i < 3; i++) {
+    const a = wheelSpin * 2 + (i * Math.PI * 2) / 3;
+    const dx = Math.cos(a) * 0.42, dy = Math.sin(a) * 0.42;
+    const px = -Math.sin(a) * 0.06, py = Math.cos(a) * 0.06;
+    b.quad([-px, 0.68 - py, 1.38], [px, 0.68 + py, 1.38],
+      [dx + px, 0.68 + dy + py, 1.38], [dx - px, 0.68 + dy - py, 1.38], '#e2b85c');
+  }
   return b;
 }
 
-const NPC_PALETTES = [
-  ['#c95d3f', '#fdf3e0'], ['#3f7d8c', '#f4c95d'], ['#4a7a5c', '#fdf3e0'],
-  ['#7a4a7e', '#ffd98a'], ['#d98a44', '#37505e'], ['#5a6ea8', '#e8f2f7'],
-];
-export function buildNpc(index, bobPhase = 0) {
+export function buildNpc(index = 0, bobPhase = 0) {
   const b = new MeshBuilder();
-  const [cloak, trim] = NPC_PALETTES[index % NPC_PALETTES.length];
-  const bob = Math.sin(bobPhase) * 0.05;
-  b.disc(0, 0.04, 0, 0.8, '#1d3a28', 0.28);
-  b.cone(0, 0.1 + bob, 0, 0.82, 2.15, cloak, 9);
-  b.cylinder(0, 1.85 + bob, 0, 0.5, 0.62, 0.5, trim, 9);
-  b.sphere(0, 2.78 + bob, 0, 0.5, '#e8b48c', 9);
-  b.cone(0, 3.05 + bob, 0, 0.78, 0.85, cloak, 9);                    // pointed hat
-  b.sphere(0, 3.95 + bob, 0, 0.2, trim, 6);
-  for (const side of [-1, 1]) {
-    b.sphere(side * 0.19, 2.82 + bob, 0.46, 0.07, '#263238', 5);
-    b.box(side * 0.66, 1.35 + bob, 0.1, 0.28, 0.95, 0.32, cloak);
-  }
-  b.sphere(0, 3.35 + bob, 0.55, 0.17, '#ffdf9e', 6);                 // held lantern glow
+  const [coat, hat, trim, pants] = VILLAGER_PALETTES[Math.abs(Math.floor(index)) % VILLAGER_PALETTES.length];
+  const bob = Math.sin(bobPhase) * 0.045;
+  b.disc(0, 0.03, 0, 0.44, '#1b2e28', 0.24);
+  b.box(-0.12, 0, 0, 0.15, 0.52, 0.16, pants); b.box(0.12, 0, 0, 0.15, 0.52, 0.16, pants);
+  b.cylinder(0, 0.48 + bob, 0, 0.23, 0.31, 0.68, coat, 8);
+  b.cylinder(0, 1.12 + bob, 0, 0.2, 0.24, 0.1, trim, 8);
+  b.box(-0.29, 0.7 + bob, 0, 0.12, 0.4, 0.13, coat); b.box(0.29, 0.7 + bob, 0, 0.12, 0.4, 0.13, coat);
+  b.sphere(0, 1.38 + bob, 0, 0.19, '#ecc09a', 8);
+  b.sphere(-0.065, 1.4 + bob, -0.17, 0.028, '#232020', 5);
+  b.sphere(0.065, 1.4 + bob, -0.17, 0.028, '#232020', 5);
+  if (index % 2 === 0) {
+    b.cylinder(0, 1.5 + bob, 0, 0.36, 0.38, 0.05, hat, 9);
+    b.cylinder(0, 1.54 + bob, 0, 0.18, 0.22, 0.16, hat, 8);
+  } else b.cone(0, 1.5 + bob, 0, 0.34, 0.24, hat, 8);
   return b;
 }
 
-// Floating collectible crystal with a gold ring.
 export function buildCrystal(color = '#7fe3f0') {
   const b = new MeshBuilder();
-  b.cone(0, 0, 0, 0.55, 1.5, color, 6);
-  b.cone(0, 0, 0, 0.55, -1.0, color, 6);
-  for (let i = 0; i < 10; i++) {
-    const a = i / 10 * Math.PI * 2;
-    b.box(Math.cos(a) * 0.95, -0.08, Math.sin(a) * 0.95, 0.42, 0.16, 0.42, '#d9a441', -a);
-  }
+  b.cone(0, 1.4, 0, 0.34, 0.6, color, 6, 0.78);
+  b.cone(0, 1.4, 0, 0.34, -0.6, color, 6, 0.78);
+  b.cone(0, 1.4, 0, 0.16, 0.32, '#ffffff', 6, 0.62);
+  b.cone(0, 1.4, 0, 0.16, -0.32, '#ffffff', 6, 0.62);
   return b;
 }
 
 export function buildCloud(seed = 1) {
   const b = new MeshBuilder();
-  const puffs = [[0, 0, 0, 6], [5, -0.6, 1, 4.4], [-5, -0.5, -1, 4.8], [2.5, 1.1, -2, 3.8], [-2.8, 0.9, 2, 3.6]];
-  for (const [x, y, z, r] of puffs) b.sphere(x, y, z, r, '#ffffff', 8, 0.52, 0.88);
+  let s = (Math.floor(seed * 9973) ^ 0x5a17) >>> 0;
+  const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  b.sphere(0, 0.6, 0, 4.4, '#ffffff', 8, 0.52, 0.86);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + rnd() * 0.5, d = 2.6 + rnd() * 2.8;
+    b.sphere(Math.cos(a) * d, (rnd() - 0.35) * 1.2, Math.sin(a) * d,
+      2.2 + rnd() * 1.9, i % 2 ? '#f1f7fb' : '#ffffff', 7, 0.48 + rnd() * 0.14, 0.84);
+  }
   return b;
 }
 
-// A gull: two swept wings that flap around the body axis.
 export function buildBird(flap = 0) {
   const b = new MeshBuilder();
-  const lift = Math.sin(flap) * 0.55;
-  b.sphere(0, 0, 0, 0.42, '#ffffff', 7, 0.8);
-  b.sphere(0, 0.14, 0.55, 0.27, '#ffffff', 6);
-  b.cone(0, 0.05, 0.85, 0.14, 0.5, '#f2a541', 5);
+  const lift = Math.sin(flap) * 0.52;
+  b.sphere(0, 0, 0, 0.22, '#ffffff', 7, 0.72);
+  b.sphere(0, 0.06, -0.26, 0.13, '#f7fafc', 6);
+  b.tri([0, 0.05, -0.52], [-0.05, 0.04, -0.35], [0.05, 0.04, -0.35], '#f08a24');
+  b.tri([0, 0.05, -0.52], [0.05, 0.04, -0.35], [0, 0.11, -0.35], '#e07218');
+  b.tri([-0.12, 0.02, 0.36], [0.12, 0.02, 0.36], [0, 0.01, 0.14], '#dde6ec');
   for (const side of [-1, 1]) {
-    b.quad([side * 0.3, 0.12, 0.35], [side * 2.3, lift, -0.25], [side * 2.5, lift - 0.12, -0.85], [side * 0.3, 0.05, -0.55],
-      side > 0 ? '#eef4f8' : '#dde8f0');
+    const mx = side * 0.52, tx = side * 1.05, my = 0.04 + lift * 0.55, ty = 0.02 + lift;
+    b.quad([side * 0.12, 0.04, -0.12], [mx, my, -0.08], [mx, my, 0.14], [side * 0.12, 0.02, 0.12], '#ffffff');
+    b.tri([mx, my, -0.08], [tx, ty, 0.04], [mx, my, 0.14], '#c7d5de');
   }
   return b;
 }
 
-// Lighthouse light beam: a long translucent cone along +Z from the lamp room.
 export function buildBeam() {
   const b = new MeshBuilder();
-  const len = 95;
-  for (let i = 0; i < 10; i++) {
-    const a1 = i / 10 * Math.PI * 2, a2 = (i + 1) / 10 * Math.PI * 2;
-    b.tri([0, 0, 0],
-      [Math.cos(a1) * 9, Math.sin(a1) * 9, len],
-      [Math.cos(a2) * 9, Math.sin(a2) * 9, len], '#ffe9a8', 0.13);
-  }
+  b.cylinder(0, 0, 0, 0.55, 0.55, 60, '#ffe38a', 12, 0.16, false);
   return b;
 }

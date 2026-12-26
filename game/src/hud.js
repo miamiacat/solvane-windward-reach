@@ -1,121 +1,169 @@
-// HUD: minimap with route and landmarks, compass ribbon and the full-screen chart.
+// Parchment island minimap, full chart overlay, and compass ribbon.
 import { heightAt, ROUTE } from './terrain.js';
 import { LANDMARKS, REGION_NAMES } from './world-data.js';
 import { clamp } from './math3d.js';
 
-let mapBase = null;
-function renderMapBase(size) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  const cell = 4;
-  for (let py = 0; py < size; py += cell) {
-    for (let px = 0; px < size; px += cell) {
-      const x = (px / size - 0.5) * 820, z = (py / size - 0.5) * 820;
-      const h = heightAt(x, z);
-      let col;
-      if (h < 0.4) col = '#3b8ea5';
-      else if (h < 2.2 && z > 150) col = '#ecd9a0';
-      else if (x > 150 && z > -190) col = '#e8b96e';
-      else if (h > 30) col = '#f4f8fc';
-      else if (h > 20) col = '#9a9184';
-      else if (x < -140) col = '#4c8a52';
-      else col = '#7cc47f';
-      g.fillStyle = col;
-      g.fillRect(px, py, cell, cell);
+const WORLD_MIN = -400;
+const WORLD_SPAN = 800;
+const terrainCache = new Map();
+
+function mapBiomeTone(wx, wz, h) {
+  if (h <= 0) return h > -3.2 ? '#91c0c9' : '#74a6b5';
+  if (h < 1.8 && (wz > 145 || h < 0.9)) return '#ebd8a0';
+  if (h > 25 || (wz < -215 && h > 11)) return '#f1f6fa';
+  if (h > 19) return '#b0a79a';
+  if (wx > 145 && wz > -185) return '#dfa654';
+  if (wx < -130 && wz > -210 && wz < 195) return '#4b8657';
+  return h > 10 ? '#6ca85e' : '#85bd6c';
+}
+
+function getCachedTerrain(w, h, pad) {
+  const key = `${w}x${h}:${pad}`;
+  if (terrainCache.has(key)) return terrainCache.get(key);
+  const off = document.createElement('canvas');
+  off.width = w; off.height = h;
+  const ctx = off.getContext('2d');
+  ctx.fillStyle = '#74a6b5'; ctx.fillRect(0, 0, w, h);
+
+  const iw = w - pad * 2, ih = h - pad * 2;
+  const cells = clamp(Math.floor(iw / 5), 64, 112);
+  const cw = iw / cells, ch = ih / cells;
+  for (let r = 0; r < cells; r++) {
+    const wz = WORLD_MIN + ((r + 0.5) / cells) * WORLD_SPAN;
+    for (let c = 0; c < cells; c++) {
+      const wx = WORLD_MIN + ((c + 0.5) / cells) * WORLD_SPAN;
+      ctx.fillStyle = mapBiomeTone(wx, wz, heightAt(wx, wz));
+      ctx.fillRect(pad + c * cw, pad + r * ch, Math.ceil(cw + 0.6), Math.ceil(ch + 0.6));
     }
   }
-  return c;
+  ctx.fillStyle = 'rgba(246, 232, 196, 0.14)'; ctx.fillRect(0, 0, w, h);
+  terrainCache.set(key, off);
+  return off;
 }
-const toMap = (v, size) => (v / 820 + 0.5) * size;
 
-export function drawMinimap(canvas, state, big = false) {
-  const size = canvas.width;
-  if (!mapBase || mapBase.width !== 512) mapBase = renderMapBase(512);
-  const g = canvas.getContext('2d');
-  g.clearRect(0, 0, size, size);
-  g.save();
-  if (!big) { g.beginPath(); g.arc(size/2, size/2, size/2 - 2, 0, Math.PI*2); g.clip(); }
-  g.drawImage(mapBase, 0, 0, size, size);
-  // Relay route
-  g.strokeStyle = 'rgba(255,243,214,0.95)';
-  g.lineWidth = Math.max(2, size / 130);
-  g.setLineDash([size / 55, size / 70]);
-  g.beginPath();
-  ROUTE.forEach((p, i) => {
-    const px = toMap(p.x, size), py = toMap(p.z, size);
-    i === 0 ? g.moveTo(px, py) : g.lineTo(px, py);
-  });
-  g.stroke(); g.setLineDash([]);
-  // Landmarks
+function drawLabel(ctx, text, x, y, fill, stroke, lineWidth) {
+  ctx.lineWidth = lineWidth; ctx.strokeStyle = stroke; ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill; ctx.fillText(text, x, y);
+}
+
+export function drawMinimap(canvas, state, big) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height, pad = Math.round(w * (big ? 0.045 : 0.03));
+  const iw = w - pad * 2, ih = h - pad * 2;
+  const toX = (wx) => pad + clamp((wx - WORLD_MIN) / WORLD_SPAN, 0, 1) * iw;
+  const toY = (wz) => pad + clamp((wz - WORLD_MIN) / WORLD_SPAN, 0, 1) * ih;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(getCachedTerrain(w, h, pad), 0, 0);
+
+  // Golden dashed relay route polyline.
+  ctx.save();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.setLineDash(big ? [12, 8] : [7, 5]);
+  ctx.beginPath();
+  ROUTE.forEach((pt, i) => (i ? ctx.lineTo(toX(pt.x), toY(pt.z)) : ctx.moveTo(toX(pt.x), toY(pt.z))));
+  ctx.strokeStyle = 'rgba(42,32,18,0.55)'; ctx.lineWidth = big ? 6 : 4; ctx.stroke();
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = big ? 3.2 : 2.2; ctx.stroke();
+  ctx.restore();
+
+  if (big) {
+    ctx.save();
+    ctx.font = `italic 600 ${Math.round(w * 0.024)}px Georgia, serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const reg of REGION_NAMES) {
+      drawLabel(ctx, reg.name, toX(reg.x), toY(reg.z), '#fff6dc', 'rgba(20,34,40,0.72)', 4);
+    }
+    ctx.restore();
+  }
+
+  // Landmark markers (with names on the full chart).
+  ctx.save();
+  ctx.font = `600 ${Math.round(w * 0.0155)}px Georgia, serif`; ctx.textAlign = 'center';
   for (const lm of LANDMARKS) {
-    const px = toMap(lm.x, size), py = toMap(lm.z, size);
-    g.fillStyle = lm.color;
-    g.strokeStyle = 'rgba(38,50,56,0.85)'; g.lineWidth = 1.6;
-    g.beginPath(); g.arc(px, py, big ? 7 : 4.5, 0, Math.PI*2); g.fill(); g.stroke();
-    if (big) {
-      g.font = '600 15px Georgia, serif'; g.fillStyle = '#263238';
-      g.strokeStyle = 'rgba(255,248,230,0.9)'; g.lineWidth = 3.5;
-      g.strokeText(lm.name, px + 11, py + 5); g.fillText(lm.name, px + 11, py + 5);
-    }
+    const lx = toX(lm.x), ly = toY(lm.z);
+    ctx.beginPath(); ctx.arc(lx, ly, big ? 6.5 : 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = lm.color; ctx.fill();
+    ctx.lineWidth = big ? 2.2 : 1.5; ctx.strokeStyle = '#243138'; ctx.stroke();
+    if (big) drawLabel(ctx, lm.name, lx, ly - 12, '#fff9e8', 'rgba(20,32,38,0.8)', 3.2);
   }
-  if (big) for (const r of REGION_NAMES) {
-    g.font = 'italic 600 19px Georgia, serif'; g.textAlign = 'center';
-    g.fillStyle = 'rgba(38,50,56,0.78)';
-    g.strokeStyle = 'rgba(255,248,230,0.75)'; g.lineWidth = 4;
-    const px = toMap(r.x, size), py = toMap(r.z, size);
-    g.strokeText(r.name.toUpperCase(), px, py); g.fillText(r.name.toUpperCase(), px, py);
-    g.textAlign = 'left';
+  ctx.restore();
+
+  // Pulsing golden quest ring and white directional player arrow.
+  if (state.questTarget) {
+    const pulse = 0.5 + 0.5 * Math.sin((state.time || 0) * 4.2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(toX(state.questTarget.x), toY(state.questTarget.z), (big ? 12 : 8) + pulse * (big ? 11 : 7), 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255,209,102,${0.95 - pulse * 0.45})`; ctx.lineWidth = big ? 3.5 : 2.6; ctx.stroke();
+    ctx.restore();
   }
-  // Quest target pulse
-  const q = state.questTarget;
-  if (q) {
-    const px = toMap(q.x, size), py = toMap(q.z, size);
-    const pulse = 1 + Math.sin(state.time * 4) * 0.25;
-    g.strokeStyle = '#ffd166'; g.lineWidth = 3;
-    g.beginPath(); g.arc(px, py, (big ? 15 : 10) * pulse, 0, Math.PI*2); g.stroke();
-    g.fillStyle = '#ffd166';
-    g.beginPath();
-    g.moveTo(px, py - (big ? 20 : 14)); g.lineTo(px + 6, py - (big ? 9 : 6)); g.lineTo(px - 6, py - (big ? 9 : 6));
-    g.closePath(); g.fill();
+  if (state.player) {
+    const sz = big ? 13 : 9.5;
+    ctx.save();
+    ctx.translate(toX(state.player.x), toY(state.player.z));
+    ctx.rotate(Math.atan2(state.player.fx, -state.player.fz));
+    ctx.beginPath();
+    ctx.moveTo(0, -sz); ctx.lineTo(sz * 0.68, sz * 0.78); ctx.lineTo(0, sz * 0.35); ctx.lineTo(-sz * 0.68, sz * 0.78);
+    ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.lineWidth = big ? 2.4 : 2; ctx.strokeStyle = '#1b2b33'; ctx.stroke();
+    ctx.restore();
   }
-  // Player arrow
-  const px = toMap(state.player.x, size), py = toMap(state.player.z, size);
-  g.save(); g.translate(px, py); g.rotate(Math.atan2(state.player.fx, -state.player.fz));
-  g.fillStyle = '#ffffff'; g.strokeStyle = '#263238'; g.lineWidth = 2;
-  const s = big ? 13 : 9;
-  g.beginPath(); g.moveTo(0, -s); g.lineTo(s * 0.62, s * 0.8); g.lineTo(0, s * 0.35); g.lineTo(-s * 0.62, s * 0.8);
-  g.closePath(); g.fill(); g.stroke(); g.restore();
-  g.restore();
-  if (!big) {
-    g.strokeStyle = 'rgba(255,243,214,0.95)'; g.lineWidth = 3;
-    g.beginPath(); g.arc(size/2, size/2, size/2 - 2, 0, Math.PI*2); g.stroke();
-    g.font = '700 15px Georgia, serif'; g.fillStyle = '#fff8e6'; g.textAlign = 'center';
-    g.fillText('N', size/2, 19); g.textAlign = 'left';
+
+  // Cartographic border, title plate when big, and north indicator.
+  ctx.save();
+  ctx.strokeStyle = big ? '#f5e7c2' : 'rgba(255,243,214,0.82)'; ctx.lineWidth = big ? 4 : 5;
+  ctx.strokeRect(big ? pad * 0.45 : 3, big ? pad * 0.45 : 3, w - (big ? pad * 0.9 : 6), h - (big ? pad * 0.9 : 6));
+  if (big) {
+    ctx.strokeStyle = 'rgba(36,50,56,0.7)'; ctx.lineWidth = 2; ctx.strokeRect(pad, pad, iw, ih);
+    ctx.fillStyle = 'rgba(24,38,44,0.78)'; ctx.fillRect(w * 0.25, pad + 8, w * 0.5, 34);
+    ctx.strokeStyle = 'rgba(255,233,180,0.8)'; ctx.lineWidth = 1.5; ctx.strokeRect(w * 0.25, pad + 8, w * 0.5, 34);
+    ctx.fillStyle = '#fff3d6'; ctx.font = 'bold 17px Georgia, serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('SOLVANE · WINDWARD REACH', w / 2, pad + 25);
   }
+  ctx.fillStyle = '#fff5d9'; ctx.font = `bold ${big ? 18 : 14}px Georgia, serif`; ctx.textAlign = 'center';
+  ctx.fillText('N', w / 2, big ? pad + 62 : 20);
+  ctx.restore();
 }
 
-export function drawCompass(canvas, heading, questBearing) {
-  const g = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
-  g.clearRect(0, 0, w, h);
-  g.fillStyle = 'rgba(24,38,44,0.55)';
-  g.beginPath(); g.roundRect(0, 0, w, h, 10); g.fill();
-  const dirs = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]];
-  g.textAlign = 'center';
-  for (const [label, deg] of dirs) {
-    let rel = ((deg - heading) % 360 + 540) % 360 - 180;
-    if (Math.abs(rel) > 75) continue;
-    const px = w/2 + rel / 75 * (w/2 - 14);
-    g.font = label.length === 1 ? '700 16px Georgia, serif' : '600 12px Georgia, serif';
-    g.fillStyle = label === 'N' ? '#ffd166' : '#fff8e6';
-    g.fillText(label, px, h/2 + 6);
+const wrapAngle = (deg) => ((deg + 540) % 360) - 180;
+
+export function drawCompass(canvas, headingDeg, questBearing) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height, cx = w / 2, halfSpan = 82;
+  const pxPerDeg = (w * 0.46) / halfSpan, r = h / 2;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(r, 1); ctx.lineTo(w - r, 1);
+  ctx.arcTo(w - 1, 1, w - 1, r, r); ctx.arcTo(w - 1, h - 1, w - r, h - 1, r);
+  ctx.lineTo(r, h - 1); ctx.arcTo(1, h - 1, 1, r, r); ctx.arcTo(1, 1, r, 1, r);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(24,38,44,0.66)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,243,214,0.72)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.clip();
+
+  const cardinals = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let deg = 0; deg < 360; deg += 15) {
+    const delta = wrapAngle(deg - headingDeg);
+    if (Math.abs(delta) > halfSpan + 6) continue;
+    const x = cx + delta * pxPerDeg, label = cardinals[deg], major = deg % 45 === 0;
+    ctx.strokeStyle = major ? 'rgba(255,243,214,0.72)' : 'rgba(255,243,214,0.36)';
+    ctx.lineWidth = major ? 1.5 : 1;
+    ctx.beginPath(); ctx.moveTo(x, h - (label ? 6 : major ? 11 : 8)); ctx.lineTo(x, h - 2); ctx.stroke();
+    if (label) {
+      ctx.font = 'bold 13px Georgia, serif'; ctx.fillStyle = label === 'N' ? '#ffd166' : '#fff8e6';
+      ctx.fillText(label, x, h * 0.46);
+    }
   }
-  if (questBearing !== null) {
-    let rel = ((questBearing - heading) % 360 + 540) % 360 - 180;
-    const px = w/2 + clamp(rel, -75, 75) / 75 * (w/2 - 14);
-    g.fillStyle = '#ffd166';
-    g.beginPath(); g.moveTo(px, 3); g.lineTo(px + 6, 13); g.lineTo(px - 6, 13); g.closePath(); g.fill();
+  if (questBearing !== null && questBearing !== undefined) {
+    const qx = cx + clamp(wrapAngle(questBearing - headingDeg), -halfSpan + 4, halfSpan - 4) * pxPerDeg, qy = h * 0.44;
+    ctx.beginPath(); ctx.moveTo(qx, qy - 6); ctx.lineTo(qx + 5.5, qy); ctx.lineTo(qx, qy + 6); ctx.lineTo(qx - 5.5, qy);
+    ctx.closePath(); ctx.fillStyle = '#ffd166'; ctx.fill(); ctx.strokeStyle = '#243036'; ctx.lineWidth = 1.2; ctx.stroke();
   }
-  g.fillStyle = '#ffffff'; g.fillRect(w/2 - 1, 2, 2, 8);
-  g.textAlign = 'left';
+  ctx.beginPath(); ctx.moveTo(cx, 1); ctx.lineTo(cx - 5, 8); ctx.lineTo(cx + 5, 8); ctx.closePath();
+  ctx.fillStyle = '#fff8e6'; ctx.fill();
+  ctx.restore();
 }
