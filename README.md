@@ -1,5 +1,9 @@
 # Solvane: Windward Reach
 
+[![make.fun](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+[![rank](https://make.fun/badge/best-open-world-game-20261224-0000/miamiacat/solvane-windward-reach/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+[![reward](https://make.fun/badge/best-open-world-game-20261224-0000/miamiacat/solvane-windward-reach/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+
 An original open-world relay journey in the browser. You are a young relay-tuner
 crossing a wind-carved island — southern harbor, meadow market town, pine
 forest and waterfall, amber dunes, and snowbound summit — on foot and by
